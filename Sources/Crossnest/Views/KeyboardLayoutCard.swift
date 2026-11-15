@@ -15,7 +15,7 @@ struct KeyboardLayoutCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Your keyboard", systemImage: "keyboard")
                     .font(.title2.weight(.semibold))
-                Text("Some PC keyboards have a Mac mode that swaps what the Windows and Alt keys send. Tell Crossnest which yours does, so Alt+Tab and Windows+L use the keys you expect.")
+                Text("Some PC keyboards have a Mac mode that swaps what the Windows and Alt keys send, and swapping keys under Modifier keys below changes it too. Tell Crossnest which yours does, so Alt+Tab and Windows+L use the keys you expect.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -50,6 +50,8 @@ struct KeyboardLayoutCard: View {
                 finish(.command)
             } else if flags.contains(.option) {
                 finish(.option)
+            } else if flags.contains(.control) {
+                finish(.control)
             }
             return event
         }
@@ -57,9 +59,11 @@ struct KeyboardLayoutCard: View {
 
     private func finish(_ key: WindowsKey) {
         live.windowsKey = key
-        detected = key == .command
-            ? "Your Windows key sends Command."
-            : "Your Windows key sends Option, so Alt sends Command."
+        detected = switch key {
+        case .command: "Your Windows key sends Command."
+        case .option: "Your Windows key sends Option, so Alt sends Command."
+        case .control: "Your Windows key sends Control, so Ctrl sends Command."
+        }
         stopDetecting()
     }
 

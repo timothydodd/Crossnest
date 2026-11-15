@@ -24,17 +24,27 @@ enum LiveFeature: String, CaseIterable {
 
 /// Which modifier the keyboard's Windows key sends. Many PC keyboards send Command (macOS's default),
 /// but keyboards with a "Mac mode" swap Alt and Windows so Alt sends Command and Windows sends Option.
+/// With Ctrl and Windows swapped (see `ModifierLayout`), Windows sends Control.
 enum WindowsKey: String, CaseIterable, Identifiable {
-    case command, option
+    case command, option, control
 
     var id: String { rawValue }
-    var windowsFlag: CGEventFlags { self == .command ? .maskCommand : .maskAlternate }
-    var altFlag: CGEventFlags { self == .command ? .maskAlternate : .maskCommand }
+
+    var windowsFlag: CGEventFlags {
+        switch self {
+        case .command: .maskCommand
+        case .option: .maskAlternate
+        case .control: .maskControl
+        }
+    }
+
+    var altFlag: CGEventFlags { self == .option ? .maskCommand : .maskAlternate }
 
     var label: String {
         switch self {
         case .command: "Windows key sends Command, Alt sends Option"
         case .option: "Windows key sends Option, Alt sends Command (Mac mode)"
+        case .control: "Windows key sends Control, Ctrl sends Command (Ctrl and Windows swapped)"
         }
     }
 }
@@ -131,7 +141,8 @@ final class LiveFeatures: ObservableObject {
             return enabled.contains(.smoothScrolling) && scroller.handle(event)
         }
         // First, so a remapped Ctrl+L becomes Cmd+L and isn't mistaken for Windows+L.
-        if enabled.contains(.ctrlShortcuts), ctrlShortcuts.handle(type, event) { return false }
+        // Not when the Windows key sends Control: Ctrl already sends Command, and Control+L is Windows+L.
+        if enabled.contains(.ctrlShortcuts), windowsKey != .control, ctrlShortcuts.handle(type, event) { return false }
         if enabled.contains(.altTab), altTab.handle(type, event) { return true }
         if enabled.contains(.lockShortcut), lock.handle(type, event) { return true }
         return false

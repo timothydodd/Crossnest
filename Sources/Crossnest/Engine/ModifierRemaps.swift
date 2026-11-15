@@ -10,17 +10,60 @@ struct ModifierRemap: Identifiable {
     let prefKey: String
     let vendorID: Int
     let productID: Int
+    /// The keyboard's name, or nil if it isn't plugged in right now.
+    let name: String?
     let pairs: [(from: Int, to: Int)]
 
     var id: String { prefKey }
-
-    /// The keyboard's name if it's plugged in right now.
-    var connectedName: String? { ModifierRemaps.connectedKeyboards()[deviceID] }
     var deviceID: String { "\(vendorID)-\(productID)" }
 
     var summary: String {
         pairs.map { "\(ModifierRemaps.name(of: $0.from)) → \(ModifierRemaps.name(of: $0.to))" }
             .joined(separator: ", ")
+    }
+
+    /// The layout Crossnest offers that this keyboard is using, or nil if Ctrl, Alt or Windows
+    /// are remapped some other way.
+    var layout: ModifierLayout? {
+        let swapped = pairs.filter { ModifierLayout.swappableKeys.contains($0.from) }.map { [$0.from, $0.to] }
+        return ModifierLayout.allCases.first { Set($0.pairs.map { [$0.from, $0.to] }) == Set(swapped) }
+    }
+}
+
+/// Ways to swap Ctrl, Alt and Windows on one keyboard so they sit and act as they do on a PC.
+enum ModifierLayout: String, CaseIterable, Identifiable {
+    case standard, swapCtrlCommand, swapAltCommand
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .standard: "Standard keys"
+        case .swapCtrlCommand: "Swap Ctrl and Windows/Command"
+        case .swapAltCommand: "Swap Alt/Option and Windows/Command"
+        }
+    }
+
+    var pairs: [(from: Int, to: Int)] {
+        switch self {
+        case .standard: []
+        case .swapCtrlCommand: Self.swap(Self.leftCtrl, Self.leftCommand) + Self.swap(Self.rightCtrl, Self.rightCommand)
+        case .swapAltCommand: Self.swap(Self.leftAlt, Self.leftCommand) + Self.swap(Self.rightAlt, Self.rightCommand)
+        }
+    }
+
+    /// The keys a layout takes over; other remaps (Caps Lock, fn…) are left alone.
+    static let swappableKeys: Set<Int> = [leftCtrl, leftAlt, leftCommand, rightCtrl, rightAlt, rightCommand]
+
+    private static let leftCtrl = 0x7_0000_00E0
+    private static let leftAlt = 0x7_0000_00E2
+    private static let leftCommand = 0x7_0000_00E3
+    private static let rightCtrl = 0x7_0000_00E4
+    private static let rightAlt = 0x7_0000_00E6
+    private static let rightCommand = 0x7_0000_00E7
+
+    private static func swap(_ a: Int, _ b: Int) -> [(from: Int, to: Int)] {
+        [(from: a, to: b), (from: b, to: a)]
     }
 }
 
@@ -34,6 +77,7 @@ enum ModifierRemaps {
         let app = kCFPreferencesAnyApplication
         CFPreferencesSynchronize(app, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
         let keys = CFPreferencesCopyKeyList(app, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost) as? [String] ?? []
+        let connected = connectedKeyboards()
         return keys.filter { $0.hasPrefix(prefix) }.sorted().compactMap { key in
             guard let raw = CFPreferencesCopyValue(key as CFString, app, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
                     as? [[String: Any]] else { return nil }
@@ -45,10 +89,39 @@ enum ModifierRemaps {
             }
             guard !pairs.isEmpty else { return nil }
             let ids = key.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
-            return ModifierRemap(prefKey: key, vendorID: ids.first ?? 0,
-                                 productID: ids.count > 1 ? ids[1] : 0,
+            let vendor = ids.first ?? 0, product = ids.count > 1 ? ids[1] : 0
+            return ModifierRemap(prefKey: key, vendorID: vendor, productID: product,
+                                 name: connected["\(vendor)-\(product)"],
                                  pairs: pairs.map { (from: $0.0, to: $0.1) })
         }
+    }
+
+    /// Every plugged-in keyboard, remapped or not, followed by remaps saved for keyboards that aren't plugged in.
+    static func keyboards() -> [ModifierRemap] {
+        let remaps = current()
+        let remapped = Set(remaps.map(\.deviceID))
+        let standard = connectedKeyboards().filter { !remapped.contains($0.key) }.map { deviceID, name in
+            let ids = deviceID.split(separator: "-").compactMap { Int($0) }
+            return ModifierRemap(prefKey: "\(prefix)\(deviceID)-0", vendorID: ids[0], productID: ids[1],
+                                 name: name, pairs: [])
+        }
+        return (remaps + standard).sorted {
+            ($0.name == nil ? 1 : 0, $0.name ?? "", $0.deviceID) < ($1.name == nil ? 1 : 0, $1.name ?? "", $1.deviceID)
+        }
+    }
+
+    /// Swaps Ctrl, Alt and Windows on one keyboard, keeping its other remaps (Caps Lock, fn…).
+    /// A remap of those keys that Crossnest doesn't recognise is saved to the backup first.
+    static func setLayout(_ layout: ModifierLayout, for keyboard: ModifierRemap) throws {
+        let existing = read(keyboard.prefKey) as? [[String: Any]] ?? []
+        if keyboard.layout == nil { try backUp([keyboard.prefKey: existing]) }
+        let kept = existing.filter { entry in
+            guard let src = (entry[srcKey] as? NSNumber)?.intValue else { return false }
+            return !ModifierLayout.swappableKeys.contains(src)
+        }
+        let mappings = kept + layout.pairs.map { [srcKey: $0.from, dstKey: $0.to] as [String: Any] }
+        write(mappings.isEmpty ? nil : mappings, keyboard.prefKey)
+        applyLive(vendorID: keyboard.vendorID, productID: keyboard.productID, mappings: mappings)
     }
 
     static var hasBackup: Bool { FileManager.default.fileExists(atPath: backupURL.path) }
@@ -61,9 +134,7 @@ enum ModifierRemaps {
         for remap in remaps {
             backup[remap.prefKey] = read(remap.prefKey)
         }
-        try FileManager.default.createDirectory(at: BackupStore.directory, withIntermediateDirectories: true)
-        let data = try PropertyListSerialization.data(fromPropertyList: backup, format: .xml, options: 0)
-        try data.write(to: backupURL, options: .atomic)
+        try backUp(backup)
 
         for remap in remaps {
             write(nil, remap.prefKey)
@@ -123,6 +194,19 @@ enum ModifierRemaps {
     }
 
     // MARK: - Private
+
+    /// Adds remaps to the backup file; a keyboard already in it is replaced by its newer remap.
+    private static func backUp(_ entries: [String: Any]) throws {
+        var backup: [String: Any] = [:]
+        if let data = try? Data(contentsOf: backupURL),
+           let saved = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            backup = saved
+        }
+        backup.merge(entries) { _, new in new }
+        try FileManager.default.createDirectory(at: BackupStore.directory, withIntermediateDirectories: true)
+        let data = try PropertyListSerialization.data(fromPropertyList: backup, format: .xml, options: 0)
+        try data.write(to: backupURL, options: .atomic)
+    }
 
     private static func read(_ key: String) -> Any? {
         CFPreferencesCopyValue(key as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)

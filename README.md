@@ -23,8 +23,11 @@ on a Mac.
 - **Restart banner:** after a change that needs Finder, the Dock or the menu bar restarted, a banner
   offers to do it, or to log out for keyboard and mouse changes.
 - **Your keyboard:** works with PC keyboards in either Windows or "Mac mode" (where Alt and Windows are
-  swapped). A Detect button finds out which you have. It can also reset modifier-key remapping from
-  System Settings, with a restore option.
+  swapped). A Detect button finds out which you have.
+- **Modifier keys:** per keyboard, swap Ctrl and Windows/Command (Ctrl acts as Command everywhere) or
+  Alt/Option and Windows/Command (PC key order on a Mac keyboard). It's the same setting as System
+  Settings › Keyboard › Modifier Keys, so it works in every app without Crossnest running. It can also
+  reset every keyboard to standard keys, with a restore option.
 - **Mouse Lock (optional):** keeps the pointer inside a chosen app's window (or its screen) so it can't
   slide onto another monitor, like a game's "confine cursor" option. Only for the apps you pick and only
   while one is in front; switching apps releases it. Detects the window size when you add an app, with
