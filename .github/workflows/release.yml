@@ -1,0 +1,63 @@
+# Push a v* tag (e.g. v1.2.0) to build Crossnest.app and publish it to Drydock.
+# Only this build has the Drydock updater compiled in (-DDRYDOCK_UPDATES).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build universal Crossnest.app
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          SWIFT_BUILD_FLAGS="--arch arm64 --arch x86_64 -Xswiftc -DDRYDOCK_UPDATES" \
+            APP_VERSION="$VERSION" scripts/bundle.sh release
+          ditto -c -k --keepParent build/Crossnest.app "build/Crossnest-$VERSION-macos-universal.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: build/*.zip
+          if-no-files-found: error
+
+  drydock:
+    needs: build
+    runs-on: drydock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-app
+          path: dist
+
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          git fetch --force --tags origin
+          empty() { [ -z "$(tr -d '[:space:]' < notes.md)" ]; }
+          # GitHub release body, else the annotated tag message, else the commits since the last tag.
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body > notes.md 2>/dev/null || true
+          if empty && [ "$(git cat-file -t "$TAG")" = tag ]; then
+            git tag -l --format='%(contents)' "$TAG" > notes.md
+          fi
+          if empty; then
+            PREV="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
+            git log --pretty='- %s' "${PREV:+$PREV..}$TAG" > notes.md
+          fi
+          cat notes.md
+
+      - name: Publish to Drydock
+        run: drydock-release crossnest "${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*.zip

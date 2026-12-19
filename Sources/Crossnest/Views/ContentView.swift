@@ -61,6 +61,9 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             engine.refresh()
         }
+        #if DRYDOCK_UPDATES
+        .onAppear { DrydockUpdater.shared.start() }
+        #endif
         .alert("Something went wrong", isPresented: errorShown) {
             Button("OK") { engine.errorMessage = nil }
         } message: {

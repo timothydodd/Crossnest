@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Builds Crossnest and wraps it in build/Crossnest.app
 # Usage: scripts/bundle.sh [release|debug]
+# Env: SWIFT_BUILD_FLAGS  extra `swift build` flags (e.g. "--arch arm64 --arch x86_64 -Xswiftc -DDRYDOCK_UPDATES")
+#      APP_VERSION        sets CFBundleShortVersionString in the bundle (release builds set it from the tag)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-swift build -c "$CONFIG"
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+read -r -a EXTRA <<<"${SWIFT_BUILD_FLAGS:-}"
+swift build -c "$CONFIG" ${EXTRA[@]+"${EXTRA[@]}"}
+BIN_DIR="$(swift build -c "$CONFIG" ${EXTRA[@]+"${EXTRA[@]}"} --show-bin-path)"
 
 APP="build/Crossnest.app"
 rm -rf "$APP"
@@ -14,6 +17,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Crossnest" "$APP/Contents/MacOS/Crossnest"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+if [[ -n "${APP_VERSION:-}" ]]; then
+  plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$APP/Contents/Info.plist"
+fi
 
 # Sign with a real certificate when one exists, so macOS remembers permissions
 # (Automation etc.) across rebuilds. Override with SIGN_IDENTITY="...".
