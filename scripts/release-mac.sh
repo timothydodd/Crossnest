@@ -8,6 +8,7 @@
 #
 # Signs the app with Developer ID (hardened runtime, secure timestamp) and notarizes and staples it
 # (~/github/drydock/scripts/mac-notarize.sh, notarytool profile drydock-notary), also on a dry run.
+# Ships a .zip (for the updater and the install script) and a .dmg installer (mac-dmg.sh) to Drydock.
 #
 # Builds the working tree as it is. Notes: the GitHub release's body, else the
 # annotated tag's message, else the commits since the previous tag. Token:
@@ -35,6 +36,9 @@ security find-identity -v -p codesigning | grep -qF "\"$SIGN_IDENTITY\"" ||
 codesign --force --options runtime --timestamp --entitlements Resources/Crossnest.entitlements --sign "$SIGN_IDENTITY" build/Crossnest.app
 "$HOME/github/drydock/scripts/mac-notarize.sh" build/Crossnest.app
 ditto -c -k --keepParent build/Crossnest.app "dist/Crossnest-$VERSION-macos-universal.zip"
+# Drag-to-Applications installer next to the zip (the download button offers it; the app updater and the
+# install script keep using the zip). Signed, notarized and stapled; nothing is mounted.
+"$HOME/github/drydock/scripts/mac-dmg.sh" build/Crossnest.app "dist/Crossnest-$VERSION-macos-universal.dmg" Crossnest
 
 notes=$(mktemp); trap 'rm -f "$notes"' EXIT
 gh release view "$TAG" --json body -q .body > "$notes" 2>/dev/null || true
@@ -58,4 +62,4 @@ if [ -z "${DRYDOCK_TOKEN:-}" ]; then
 fi
 pre=()
 case "$VERSION" in *-*) pre=(--prerelease) ;; esac
-"$HOME/github/drydock/scripts/publish.sh" crossnest "$VERSION" --notes-file "$notes" ${pre[@]+"${pre[@]}"} dist/*.zip
+"$HOME/github/drydock/scripts/publish.sh" crossnest "$VERSION" --notes-file "$notes" ${pre[@]+"${pre[@]}"} dist/*.zip dist/*.dmg
