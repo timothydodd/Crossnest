@@ -24,7 +24,17 @@ final class MouseClampTap {
         var calibration = PointerCalibration()
         /// Where the attached pointer was at the previous movement, for learning.
         var lastAttachedLocation: CGPoint?
+        /// When the pointer was last detached (event timestamp, nanoseconds).
+        var lastDetach: UInt64 = 0
     }
+
+    /// Games re-attach the pointer themselves (e.g. after a camera drag), which would let it slip past
+    /// the edge and get pulled back on every movement. So while locked, detach again this often.
+    private static let detachInterval: UInt64 = 50_000_000
+
+    private static let buttonTypes: [CGEventType] = [
+        .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+    ]
 
     private let state = OSAllocatedUnfairLock<Shared>(initialState: Shared())
     private var port: CFMachPort?
@@ -45,7 +55,7 @@ final class MouseClampTap {
             // Keep our position if already locked, otherwise start from the real pointer.
             let start = shared.lock?.position ?? Self.pointerLocation()
             let position = Self.clamp(start, to: inside)
-            if shared.lock == nil { Self.detachPointer() }
+            Self.detachPointer()  // every time, in case the app in front attached it again
             if position != start { CGWarpMouseCursorPosition(position) }
             shared.lock = State(rect: inside, position: position, sensitivity: sensitivity)
             shared.lastAttachedLocation = nil
@@ -59,6 +69,7 @@ final class MouseClampTap {
     func start() -> Bool {
         guard port == nil else { return true }
         let types: [CGEventType] = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+            + Self.buttonTypes
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
         guard let port = CGEvent.tapCreate(
             tap: .cghidEventTap,
@@ -111,12 +122,32 @@ final class MouseClampTap {
             return Unmanaged.passUnretained(event)
         }
 
+        if Self.buttonTypes.contains(type) {
+            // A game can attach or move the pointer itself between our movements, so a click could
+            // still land outside the area (on the title bar, say). Put any such click back inside.
+            let location = event.location
+            let position: CGPoint? = state.withLock { shared in
+                guard let current = shared.lock, !current.rect.contains(location) else { return nil }
+                return current.position
+            }
+            if let position {
+                event.location = position
+                CGWarpMouseCursorPosition(position)
+            }
+            return Unmanaged.passUnretained(event)
+        }
+
         let dx = event.getDoubleValueField(.mouseEventDeltaX)
         let dy = event.getDoubleValueField(.mouseEventDeltaY)
         let rawDistance = (dx * dx + dy * dy).squareRoot()
         let location = event.location
 
+        let now = event.timestamp
         let position: CGPoint? = state.withLock { shared in
+            if shared.lock != nil, now &- shared.lastDetach >= Self.detachInterval {
+                shared.lastDetach = now
+                Self.detachPointer()
+            }
             guard let current = shared.lock else {
                 // Not locked, pointer attached: learn how far it really moved for this raw count.
                 if let last = shared.lastAttachedLocation {

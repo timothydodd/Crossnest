@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CategoryView: View {
     @EnvironmentObject private var engine: TweakEngine
+    @EnvironmentObject private var live: LiveFeatures
     let category: TweakCategory
 
     var body: some View {
@@ -26,6 +27,7 @@ struct CategoryView: View {
 
             if category == .shortcuts {
                 ModifierRemapCard()
+                ModifierExceptionsCard(exceptions: live.modifierExceptions)
             }
         }
     }

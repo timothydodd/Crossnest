@@ -33,6 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Don't leave an app's own modifier keys in place if Crossnest quits while it's in front.
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { LiveFeatures.shared.modifierExceptions.stop() }
+    }
+
     /// Clicking the Dock icon or opening the app again while it's running.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows { Self.showMainWindow() }

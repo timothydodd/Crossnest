@@ -65,9 +65,7 @@ private struct MouseLockAppsCard: View {
 
     private func row(_ app: MouseLockApp) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(nsImage: icon(for: app.bundleID))
-                .resizable()
-                .frame(width: 36, height: 36)
+            AppIcon(bundleID: app.bundleID)
             VStack(alignment: .leading, spacing: 6) {
                 Text(app.name).font(.headline)
                 Note(symbol: "viewfinder", text: app.detected ?? "Not open right now; the size is detected whenever it's in front.")
@@ -76,10 +74,14 @@ private struct MouseLockAppsCard: View {
                 }
                 .pickerStyle(.segmented)
                 .fixedSize()
+                if app.area == .window {
+                    Toggle("Keep the pointer off the title bar", isOn: setting(app, \.avoidTitleBar))
+                        .help("Stops a click from dragging the window. Turn off if you need the close, minimise and zoom buttons while locked.")
+                }
                 Stepper(value: setting(app, \.padding), in: 0...200, step: 5) {
                     Text("Padding: \(app.padding) px").monospacedDigit()
                 }
-                .help("Keeps the pointer this far inside the edges, for example off the title bar.")
+                .help("Keeps the pointer this far inside the edges, on every side.")
                 .fixedSize()
                 HStack(spacing: 10) {
                     Text("Sensitivity").foregroundStyle(.secondary)
@@ -109,22 +111,7 @@ private struct MouseLockAppsCard: View {
     }
 
     private var addMenu: some View {
-        Menu("Add App") {
-            let running = NSWorkspace.shared.runningApplications
-                .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
-                .filter { app in !lock.apps.contains { $0.bundleID == app.bundleIdentifier } }
-                .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
-            if !running.isEmpty {
-                Section("Open now") {
-                    ForEach(running, id: \.processIdentifier) { app in
-                        Button(app.localizedName ?? "App") { lock.add(app) }
-                    }
-                }
-            }
-            Divider()
-            Button("Choose from Applications…") { chooseApp() }
-        }
-        .fixedSize()
+        AddAppMenu(added: lock.apps.map(\.bundleID), addRunning: lock.add, addBundle: lock.add(bundleAt:))
     }
 
     /// A binding to one setting of one app, saved straight away.
@@ -147,23 +134,5 @@ private struct MouseLockAppsCard: View {
                 lock.detect(app.bundleID)
             }
         )
-    }
-
-    private func chooseApp() {
-        let panel = NSOpenPanel()
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        if panel.runModal() == .OK {
-            panel.urls.forEach(lock.add(bundleAt:))
-        }
-    }
-
-    private func icon(for bundleID: String) -> NSImage {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            return NSWorkspace.shared.icon(forFile: url.path)
-        }
-        return NSWorkspace.shared.icon(for: .application)
     }
 }

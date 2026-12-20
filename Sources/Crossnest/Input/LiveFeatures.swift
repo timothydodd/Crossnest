@@ -10,6 +10,10 @@ enum LiveFeature: String, CaseIterable {
     case lockShortcut
     case ctrlShortcuts
     case mouseLock
+    case modifierExceptions
+
+    /// Whether it watches the keyboard or mouse, which needs Accessibility permission.
+    var usesEventTap: Bool { self != .modifierExceptions }
 
     var menuTitle: String {
         switch self {
@@ -18,6 +22,7 @@ enum LiveFeature: String, CaseIterable {
         case .lockShortcut: "Windows+L Locks the Screen"
         case .ctrlShortcuts: "PC Ctrl Shortcuts"
         case .mouseLock: "Mouse Lock"
+        case .modifierExceptions: "Per-App Modifier Keys"
         }
     }
 }
@@ -69,6 +74,7 @@ final class LiveFeatures: ObservableObject {
     private let lock = LockShortcut()
     private let ctrlShortcuts = CtrlShortcuts()
     let mouseLock = MouseLock()
+    let modifierExceptions = ModifierExceptions()
     private var permissionTimer: Timer?
     private let defaultsKey = "enabledLiveFeatures"
 
@@ -76,18 +82,22 @@ final class LiveFeatures: ObservableObject {
         let saved = UserDefaults.standard.stringArray(forKey: defaultsKey) ?? []
         enabled = Set(saved.compactMap(LiveFeature.init(rawValue:)))
         windowsKey = WindowsKey(rawValue: UserDefaults.standard.string(forKey: "windowsKey") ?? "") ?? .command
+        // On exactly when there are apps in its list.
+        if modifierExceptions.apps.isEmpty { enabled.remove(.modifierExceptions) } else { enabled.insert(.modifierExceptions) }
         applyKeyboardLayout()
         reconcile()
     }
 
-    var needsPermission: Bool { !enabled.isEmpty && !hasPermission }
+    var needsPermission: Bool { usesEventTap && !hasPermission }
+
+    private var usesEventTap: Bool { enabled.contains(where: \.usesEventTap) }
 
     func isOn(_ feature: LiveFeature) -> Bool { enabled.contains(feature) }
 
     func set(_ feature: LiveFeature, on: Bool) {
         if on { enabled.insert(feature) } else { enabled.remove(feature) }
         UserDefaults.standard.set(enabled.map(\.rawValue).sorted(), forKey: defaultsKey)
-        if on && !hasPermission { requestPermission() }
+        if on && feature.usesEventTap && !hasPermission { requestPermission() }
         reconcile()
     }
 
@@ -117,8 +127,9 @@ final class LiveFeatures: ObservableObject {
         if !enabled.contains(.smoothScrolling) { scroller.stop() }
         if !enabled.contains(.altTab) { altTab.stop() }
         if !enabled.contains(.mouseLock) { mouseLock.stop() }
+        if enabled.contains(.modifierExceptions) { modifierExceptions.start() } else { modifierExceptions.stop() }
 
-        guard !enabled.isEmpty else {
+        guard usesEventTap else {
             tap.stop()
             stopWaitingForPermission()
             return
@@ -144,7 +155,9 @@ final class LiveFeatures: ObservableObject {
         // Not when the Windows key sends Control: Ctrl already sends Command, and Control+L is Windows+L.
         if enabled.contains(.ctrlShortcuts), windowsKey != .control, ctrlShortcuts.handle(type, event) { return false }
         if enabled.contains(.altTab), altTab.handle(type, event) { return true }
-        if enabled.contains(.lockShortcut), lock.handle(type, event) { return true }
+        // Not in an app with its own modifier keys: there the Windows key isn't the one chosen under
+        // Your keyboard, and a game's Ctrl+L mustn't lock the screen.
+        if enabled.contains(.lockShortcut), !modifierExceptions.isSuspended, lock.handle(type, event) { return true }
         return false
     }
 

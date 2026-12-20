@@ -67,6 +67,70 @@ enum ModifierLayout: String, CaseIterable, Identifiable {
     }
 }
 
+/// One of the modifiers that Ctrl, Alt and Windows can be set to act as.
+enum ModifierKey: String, Codable, CaseIterable, Identifiable {
+    case control, option, command
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .control: "Ctrl"
+        case .option: "Alt/Option"
+        case .command: "Windows/Command"
+        }
+    }
+
+    /// HID usage codes of the left and right keys.
+    var left: Int {
+        switch self {
+        case .control: 0x7_0000_00E0
+        case .option: 0x7_0000_00E2
+        case .command: 0x7_0000_00E3
+        }
+    }
+
+    var right: Int {
+        switch self {
+        case .control: 0x7_0000_00E4
+        case .option: 0x7_0000_00E6
+        case .command: 0x7_0000_00E7
+        }
+    }
+}
+
+/// What the Ctrl, Alt and Windows keys act as, for one app. Keys are named by what they send with
+/// standard keys, so on a PC keyboard in Mac mode "Alt" is the key printed Windows and the other way round.
+struct KeyAssignment: Codable, Equatable {
+    var ctrl: ModifierKey = .control
+    var alt: ModifierKey = .option
+    var windows: ModifierKey = .command
+
+    static let standard = KeyAssignment()
+
+    var isStandard: Bool { self == .standard }
+
+    /// Left and right mappings for every key that doesn't act as itself.
+    var pairs: [(from: Int, to: Int)] {
+        [(ModifierKey.control, ctrl), (.option, alt), (.command, windows)]
+            .filter { $0.0 != $0.1 }
+            .flatMap { [(from: $0.0.left, to: $0.1.left), (from: $0.0.right, to: $0.1.right)] }
+    }
+
+    /// Modifiers no key acts as, so they can't be pressed while the app is in front.
+    var missing: [ModifierKey] {
+        ModifierKey.allCases.filter { ![ctrl, alt, windows].contains($0) }
+    }
+
+    var summary: String {
+        guard !isStandard else { return "Standard keys" }
+        return [("Ctrl", ModifierKey.control, ctrl), ("Alt", .option, alt), ("Windows", .command, windows)]
+            .filter { $0.1 != $0.2 }
+            .map { "\($0.0) → \($0.2.label)" }
+            .joined(separator: ", ")
+    }
+}
+
 enum ModifierRemaps {
     private static let prefix = "com.apple.keyboard.modifiermapping."
     private static let srcKey = "HIDKeyboardModifierMappingSrc"
@@ -115,13 +179,24 @@ enum ModifierRemaps {
     static func setLayout(_ layout: ModifierLayout, for keyboard: ModifierRemap) throws {
         let existing = read(keyboard.prefKey) as? [[String: Any]] ?? []
         if keyboard.layout == nil { try backUp([keyboard.prefKey: existing]) }
-        let kept = existing.filter { entry in
-            guard let src = (entry[srcKey] as? NSNumber)?.intValue else { return false }
-            return !ModifierLayout.swappableKeys.contains(src)
-        }
-        let mappings = kept + layout.pairs.map { [srcKey: $0.from, dstKey: $0.to] as [String: Any] }
+        let mappings = withoutSwaps(existing) + layout.pairs.map { [srcKey: $0.from, dstKey: $0.to] as [String: Any] }
         write(mappings.isEmpty ? nil : mappings, keyboard.prefKey)
         applyLive(vendorID: keyboard.vendorID, productID: keyboard.productID, mappings: mappings)
+    }
+
+    /// Puts each plugged-in keyboard's saved remap into use, or, given `keys`, the saved remap with its
+    /// Ctrl, Alt and Windows mappings replaced by those. The saved setting isn't changed, so an override
+    /// lasts until the next call (or until the keyboard is plugged in again).
+    static func applySaved(overriding keys: KeyAssignment? = nil) {
+        let override = keys?.pairs.map { [srcKey: $0.from, dstKey: $0.to] as [String: Any] }
+        for keyboard in keyboards() where keyboard.name != nil {
+            let saved = read(keyboard.prefKey) as? [[String: Any]] ?? []
+            let plain = withoutSwaps(saved)
+            // Nothing to change on a keyboard with no swaps of its own when the override is standard too.
+            if plain.count == saved.count, override?.isEmpty ?? true { continue }
+            applyLive(vendorID: keyboard.vendorID, productID: keyboard.productID,
+                      mappings: override.map { plain + $0 } ?? saved)
+        }
     }
 
     static var hasBackup: Bool { FileManager.default.fileExists(atPath: backupURL.path) }
@@ -194,6 +269,14 @@ enum ModifierRemaps {
     }
 
     // MARK: - Private
+
+    /// A keyboard's mappings minus those of Ctrl, Alt and Windows.
+    private static func withoutSwaps(_ mappings: [[String: Any]]) -> [[String: Any]] {
+        mappings.filter { entry in
+            guard let src = (entry[srcKey] as? NSNumber)?.intValue else { return false }
+            return !ModifierLayout.swappableKeys.contains(src)
+        }
+    }
 
     /// Adds remaps to the backup file; a keyboard already in it is replaced by its newer remap.
     private static func backUp(_ entries: [String: Any]) throws {

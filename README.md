@@ -28,6 +28,10 @@ on a Mac.
   Alt/Option and Windows/Command (PC key order on a Mac keyboard). It's the same setting as System
   Settings › Keyboard › Modifier Keys, so it works in every app without Crossnest running. It can also
   reset every keyboard to standard keys, with a restore option.
+- **Per-app modifier keys:** pick apps (a game, say) and choose what Ctrl, Alt and Windows act as in
+  each, e.g. standard keys, or Alt acting as Ctrl. While one is in front, Crossnest sets the keys that
+  way on every keyboard, and puts your usual setting back when you switch away. Separate from Mouse
+  Lock. Needs Crossnest running, but no extra permission.
 - **Mouse Lock (optional):** keeps the pointer inside a chosen app's window (or its screen) so it can't
   slide onto another monitor, like a game's "confine cursor" option. Only for the apps you pick and only
   while one is in front; switching apps releases it. Detects the window size when you add an app, with

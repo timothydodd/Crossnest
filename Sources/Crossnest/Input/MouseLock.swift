@@ -12,8 +12,10 @@ struct MouseLockApp: Codable, Identifiable, Equatable {
     let bundleID: String
     var name: String
     var area: Area = .window
-    /// Keeps the pointer this many points inside the edges (e.g. off the title bar).
+    /// Keeps the pointer this many points inside the edges, on every side.
     var padding: Int = 0
+    /// When locked to its window, keeps the pointer below the title bar so a click can't drag the window.
+    var avoidTitleBar: Bool = true
     /// Pointer speed relative to normal (1 = the same).
     var sensitivity: Double = 1
     /// What Crossnest saw when the app was added or last detected, e.g. "1600 × 900 window on DELL U2723QE".
@@ -33,6 +35,7 @@ struct MouseLockApp: Codable, Identifiable, Equatable {
         name = try c.decode(String.self, forKey: .name)
         area = try c.decodeIfPresent(Area.self, forKey: .area) ?? .window
         padding = try c.decodeIfPresent(Int.self, forKey: .padding) ?? 0
+        avoidTitleBar = try c.decodeIfPresent(Bool.self, forKey: .avoidTitleBar) ?? true
         sensitivity = try c.decodeIfPresent(Double.self, forKey: .sensitivity) ?? 1
         detected = try c.decodeIfPresent(String.self, forKey: .detected)
     }
@@ -61,6 +64,8 @@ final class MouseLock: ObservableObject {
     private var isRunning = false
     private var timer: Timer?
     private var observer: NSObjectProtocol?
+    /// The last title bar measured, reused until the front app or its window size changes.
+    private var titleBar: (pid: pid_t, size: CGSize, height: CGFloat)?
     private static let defaultsKey = "mouseLockApps"
 
     init() {
@@ -138,7 +143,16 @@ final class MouseLock: ObservableObject {
             isLocking = false
             return
         }
-        let rect = Self.area(pid: front.processIdentifier, area: app.area).map { rect in
+        let pid = front.processIdentifier
+        let rect = Self.area(pid: pid, area: app.area).map { area in
+            var rect = area
+            if app.area == .window, app.avoidTitleBar {
+                let top = min(titleBarHeight(pid: pid, window: rect), rect.height - 100)
+                if top > 0 {
+                    rect.origin.y += top
+                    rect.size.height -= top
+                }
+            }
             // Padding can't shrink the area to nothing.
             let pad = CGFloat(min(app.padding, Int(min(rect.width, rect.height) / 2) - 10))
             return pad > 0 ? rect.insetBy(dx: pad, dy: pad) : rect
@@ -168,6 +182,63 @@ final class MouseLock: ObservableObject {
             return bounds
         }
         return nil
+    }
+
+    // MARK: - Title bar
+
+    private func titleBarHeight(pid: pid_t, window: CGRect) -> CGFloat {
+        if let titleBar, titleBar.pid == pid, titleBar.size == window.size { return titleBar.height }
+        let height = Self.measureTitleBar(pid: pid, window: window)
+        titleBar = (pid, window.size, height)
+        return height
+    }
+
+    /// The height of a plain title bar on this version of macOS.
+    private static let standardTitleBar: CGFloat = {
+        let content = CGRect(x: 0, y: 0, width: 200, height: 200)
+        return NSWindow.frameRect(forContentRect: content, styleMask: [.titled]).height - content.height
+    }()
+
+    /// How tall the window's title bar is. Asked through Accessibility: the close/minimise/zoom buttons
+    /// sit vertically centred in it, so it's twice the distance from the top edge to their middle.
+    /// Games often don't answer Accessibility or don't expose those buttons, so anything that can't be
+    /// measured is assumed to have a standard title bar, unless the window covers its whole screen
+    /// (full screen or borderless), which has none.
+    private static func measureTitleBar(pid: pid_t, window bounds: CGRect) -> CGFloat {
+        if let screen = display(containing: bounds)?.bounds,
+           bounds.width >= screen.width, bounds.height >= screen.height { return 0 }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.2)  // never stall on a busy app
+        guard let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return standardTitleBar }
+        let match = windows.first { window in
+            guard let frame = frame(of: window) else { return false }
+            return abs(frame.minX - bounds.minX) <= 2 && abs(frame.minY - bounds.minY) <= 2
+                && abs(frame.width - bounds.width) <= 2 && abs(frame.height - bounds.height) <= 2
+        }
+        guard let match else { return standardTitleBar }
+        if (attribute(match, "AXFullScreen") as? Bool) == true { return 0 }
+        for name in [kAXCloseButtonAttribute, kAXMinimizeButtonAttribute, kAXZoomButtonAttribute] {
+            guard let value = attribute(match, name), CFGetTypeID(value) == AXUIElementGetTypeID(),
+                  let button = frame(of: value as! AXUIElement) else { continue }
+            let height = ((button.midY - bounds.minY) * 2).rounded()
+            return (1...100).contains(height) ? max(height, standardTitleBar) : standardTitleBar
+        }
+        return standardTitleBar
+    }
+
+    private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
+    /// An element's frame in global display coordinates (top-left origin, same as window bounds).
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute),
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero, extent = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
+        return CGRect(origin: origin, size: extent)
     }
 
     static func describe(pid: pid_t, area: MouseLockApp.Area) -> String {
