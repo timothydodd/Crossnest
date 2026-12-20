@@ -51,6 +51,7 @@ Requires macOS 14 or later and Swift 5.10 or later (Xcode or the Command Line To
 swift run                      # quick dev run, no .app bundle
 scripts/bundle.sh [debug]      # build/Crossnest.app (release by default)
 scripts/install.sh             # build release and install to /Applications
+scripts/release-mac.sh [ver]   # tag first; build with the updater and publish to Drydock (not done in CI)
 scripts/make-icon.sh           # regenerate Resources/AppIcon.icns from scripts/make-icon.swift
 ```
 
