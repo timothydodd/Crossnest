@@ -28,5 +28,7 @@
     <string>NSApplication</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Crossnest asks System Events to log you out when a setting needs it, and only when you click Log Out.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Crossnest checks registry.dodd.rocks on your home network for updates.</string>
 </dict>
 </plist>
