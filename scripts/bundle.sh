@@ -28,7 +28,7 @@ IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/nul
   | grep -m1 -E '"(Apple Development|Developer ID Application)' | sed -E 's/.*"(.*)"/\1/' || true)}"
 if [[ -n "$IDENTITY" ]]; then
   echo "Signing with: $IDENTITY"
-  codesign --force --options runtime --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --entitlements Resources/Crossnest.entitlements --sign "$IDENTITY" "$APP"
 else
   echo "No signing certificate found — using ad-hoc signing (permissions reset on each rebuild)."
   codesign --force --sign - "$APP"

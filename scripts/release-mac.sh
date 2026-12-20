@@ -6,6 +6,9 @@
 #   scripts/release-mac.sh [version]     default: the v* tag on HEAD (tag first)
 #   DRY_RUN=1 scripts/release-mac.sh ...  build and show the notes; publish nothing
 #
+# Signs the app with Developer ID (hardened runtime, secure timestamp) and notarizes and staples it
+# (~/github/drydock/scripts/mac-notarize.sh, notarytool profile drydock-notary), also on a dry run.
+#
 # Builds the working tree as it is. Notes: the GitHub release's body, else the
 # annotated tag's message, else the commits since the previous tag. Token:
 # $DRYDOCK_TOKEN, else the registry.dodd.rocks login in the macOS keychain
@@ -22,6 +25,15 @@ export CI=true   # no Finder windows from packaging steps
 rm -rf dist && mkdir -p dist
 SWIFT_BUILD_FLAGS="--arch arm64 --arch x86_64 -Xswiftc -DDRYDOCK_UPDATES" \
   APP_VERSION="$VERSION" scripts/bundle.sh release
+# Drydock releases are signed with Developer ID (hardened runtime, secure timestamp) and
+# notarized by Apple, so they open on any Mac with no Gatekeeper warning. Both are required:
+# this stops if the identity or the notarytool profile (drydock-notary) is missing.
+# For a build without the certificate, use the ad-hoc fallback of the build script instead.
+SIGN_IDENTITY=${MAC_SIGN_IDENTITY:-Developer ID Application: Timothy Dodd (473TMQ54K3)}
+security find-identity -v -p codesigning | grep -qF "\"$SIGN_IDENTITY\"" ||
+  { echo "Signing identity not in the keychain: $SIGN_IDENTITY" >&2; exit 1; }
+codesign --force --options runtime --timestamp --entitlements Resources/Crossnest.entitlements --sign "$SIGN_IDENTITY" build/Crossnest.app
+"$HOME/github/drydock/scripts/mac-notarize.sh" build/Crossnest.app
 ditto -c -k --keepParent build/Crossnest.app "dist/Crossnest-$VERSION-macos-universal.zip"
 
 notes=$(mktemp); trap 'rm -f "$notes"' EXIT
