@@ -14,7 +14,7 @@ on a Mac.
 - **About 45 switches** in six areas:
   - **Keyboard:** key repeat, Home and End keys, F1–F12, Tab through dialogs, auto-correct
   - **Keyboard Shortcuts:** Alt+Tab window switcher, Windows+L to lock, Ctrl+C/V/X/Z and other PC Ctrl shortcuts
-  - **Mouse & Trackpad:** smooth wheel scrolling, PC-style scroll direction, no acceleration, tap to click, right-click
+  - **Mouse & Trackpad:** smooth wheel scrolling, side buttons that go back and forward in Safari and Finder, PC-style scroll direction, no acceleration, tap to click, right-click
   - **Finder:** file extensions, path bar, status bar, list view, folders first, no .DS_Store files on shared drives
   - **Dock & Windows:** snap to screen edges, double-click to maximize, minimize into app icons, date in the menu bar
   - **General:** screenshots saved to Pictures › Screenshots, full Save dialogs, scroll bars always visible, TextEdit like Notepad
@@ -68,7 +68,7 @@ macOS remembers permissions between builds. Without one it signs ad hoc.
 - Original values are stored in `~/Library/Application Support/Crossnest/originals.json`.
 - The Home/End switch writes `~/Library/KeyBindings/DefaultKeyBinding.dict`. If you already had one,
   it is moved aside and restored when you turn the switch off.
-- Live features (Alt+Tab, Windows+L, Ctrl shortcuts, smooth scrolling) use one event tap at the HID
+- Live features (Alt+Tab, Windows+L, Ctrl shortcuts, smooth scrolling, mouse side buttons) use one event tap at the HID
   level, so they can take over shortcuts such as Cmd+Tab before macOS handles them. They need
   permission in System Settings → Privacy & Security: on macOS 27.3 and later under System & App
   Protection Override (with Override System Protections, not Choose Apps), on 27.0 to 27.2 under Device

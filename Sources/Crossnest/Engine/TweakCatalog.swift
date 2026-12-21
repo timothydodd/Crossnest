@@ -126,6 +126,14 @@ enum TweakCatalog {
             recommended: false
         ),
         Tweak(
+            id: "side-buttons", category: .mouse,
+            title: "Mouse back and forward buttons work in Safari and Finder",
+            detail: "The side buttons on your mouse go back and forward between web pages in Safari and folders in Finder. Browsers such as Chrome and Firefox already do this and aren't affected.",
+            onWindows: "The side buttons go back and forward in browsers and File Explorer.",
+            kind: .live(.sideButtons),
+            recommended: false
+        ),
+        Tweak(
             id: "mouse-acceleration", category: .mouse,
             title: "Turn off mouse acceleration",
             detail: "The pointer moves the same distance however fast you move the mouse, which many PC users and gamers prefer.",

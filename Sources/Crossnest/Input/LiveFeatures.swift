@@ -6,6 +6,7 @@ import ServiceManagement
 /// as opposed to tweaks that change a macOS setting once.
 enum LiveFeature: String, CaseIterable {
     case smoothScrolling
+    case sideButtons
     case altTab
     case lockShortcut
     case ctrlShortcuts
@@ -18,6 +19,7 @@ enum LiveFeature: String, CaseIterable {
     var menuTitle: String {
         switch self {
         case .smoothScrolling: "Smooth Scrolling"
+        case .sideButtons: "Mouse Back and Forward Buttons"
         case .altTab: "Alt+Tab Window Switcher"
         case .lockShortcut: "Windows+L Locks the Screen"
         case .ctrlShortcuts: "PC Ctrl Shortcuts"
@@ -70,6 +72,7 @@ final class LiveFeatures: ObservableObject {
 
     private let tap = EventTap()
     private let scroller = SmoothScroller()
+    private let sideButtons = SideButtons()
     private let altTab = AltTabController()
     private let lock = LockShortcut()
     private let ctrlShortcuts = CtrlShortcuts()
@@ -122,6 +125,7 @@ final class LiveFeatures: ObservableObject {
     /// Starts or stops the event tap to match what's enabled and permitted.
     private func reconcile() {
         if !enabled.contains(.smoothScrolling) { scroller.stop() }
+        if !enabled.contains(.sideButtons) { sideButtons.stop() }
         if !enabled.contains(.altTab) { altTab.stop() }
         if !enabled.contains(.mouseLock) { mouseLock.stop() }
         if enabled.contains(.modifierExceptions) { modifierExceptions.start() } else { modifierExceptions.stop() }
@@ -137,9 +141,11 @@ final class LiveFeatures: ObservableObject {
             return
         }
         stopWaitingForPermission()
-        // Mouse Lock has its own tap on its own thread (see MouseClampTap); this one handles keys and scrolling.
+        // Mouse Lock has its own tap on its own thread (see MouseClampTap); this one handles keys, scrolling and side buttons.
         if enabled.contains(.mouseLock) { mouseLock.start() }
-        tap.start(types: [.keyDown, .keyUp, .flagsChanged, .scrollWheel]) { [weak self] type, event in
+        var types: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .scrollWheel]
+        if enabled.contains(.sideButtons) { types += [.otherMouseDown, .otherMouseUp] }
+        tap.start(types: types) { [weak self] type, event in
             MainActor.assumeIsolated { self?.handle(type, event) ?? false }
         }
     }
@@ -147,6 +153,9 @@ final class LiveFeatures: ObservableObject {
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .scrollWheel {
             return enabled.contains(.smoothScrolling) && scroller.handle(event)
+        }
+        if type == .otherMouseDown || type == .otherMouseUp {
+            return enabled.contains(.sideButtons) && sideButtons.handle(type, event)
         }
         // First, so a remapped Ctrl+L becomes Cmd+L and isn't mistaken for Windows+L.
         // Not when the Windows key sends Control: Ctrl already sends Command, and Control+L is Windows+L.
