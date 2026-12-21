@@ -150,7 +150,10 @@ private struct MenuBarMenu: View {
     var body: some View {
         Button("Open Crossnest") { AppDelegate.showMainWindow() }
         if !live.hasPermission {
-            Button("Grant Accessibility Permission…") { live.openAccessibilitySettings() }
+            Button("Allow in \(InputPermission.settingsName)…") {
+                live.requestPermission()
+                live.openPermissionSettings()
+            }
         }
         Divider()
         ForEach(engine.tweaks.filter(\.isLive)) { tweak in

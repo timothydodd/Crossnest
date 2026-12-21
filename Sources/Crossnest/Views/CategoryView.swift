@@ -54,7 +54,7 @@ struct TweakRow: View {
                     Note(symbol: "arrow.clockwise", text: restart.hint)
                 }
                 if case .live = tweak.kind {
-                    Note(symbol: "hand.raised", text: "Needs Accessibility permission. Works while Crossnest is running; it stays in the menu bar when you close this window.")
+                    Note(symbol: "hand.raised", text: "Needs permission under \(InputPermission.settingsName). Works while Crossnest is running; it stays in the menu bar when you close this window.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

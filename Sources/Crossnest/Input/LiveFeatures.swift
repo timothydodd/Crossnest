@@ -12,7 +12,7 @@ enum LiveFeature: String, CaseIterable {
     case mouseLock
     case modifierExceptions
 
-    /// Whether it watches the keyboard or mouse, which needs Accessibility permission.
+    /// Whether it watches the keyboard or mouse, which needs permission (see `InputPermission`).
     var usesEventTap: Bool { self != .modifierExceptions }
 
     var menuTitle: String {
@@ -59,7 +59,7 @@ final class LiveFeatures: ObservableObject {
     static let shared = LiveFeatures()
 
     @Published private(set) var enabled: Set<LiveFeature>
-    @Published private(set) var hasPermission = AXIsProcessTrusted()
+    @Published private(set) var hasPermission = InputPermission.isGranted
     @Published private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
     @Published var windowsKey: WindowsKey {
         didSet {
@@ -101,16 +101,13 @@ final class LiveFeatures: ObservableObject {
         reconcile()
     }
 
-    /// Shows the macOS prompt that leads to System Settings › Privacy & Security › Accessibility.
+    /// Shows the macOS prompt that leads to System Settings.
     func requestPermission() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        hasPermission = AXIsProcessTrustedWithOptions(options)
+        hasPermission = InputPermission.request()
     }
 
-    func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+    func openPermissionSettings() {
+        NSWorkspace.shared.open(InputPermission.settingsURL)
     }
 
     func setOpensAtLogin(_ on: Bool) {
@@ -134,7 +131,7 @@ final class LiveFeatures: ObservableObject {
             stopWaitingForPermission()
             return
         }
-        hasPermission = AXIsProcessTrusted()
+        hasPermission = InputPermission.isGranted
         guard hasPermission else {
             waitForPermission()
             return
@@ -171,7 +168,7 @@ final class LiveFeatures: ObservableObject {
         guard permissionTimer == nil else { return }
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, AXIsProcessTrusted() else { return }
+                guard let self, InputPermission.isGranted else { return }
                 self.reconcile()
             }
         }

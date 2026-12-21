@@ -70,7 +70,9 @@ macOS remembers permissions between builds. Without one it signs ad hoc.
   it is moved aside and restored when you turn the switch off.
 - Live features (Alt+Tab, Windows+L, Ctrl shortcuts, smooth scrolling) use one event tap at the HID
   level, so they can take over shortcuts such as Cmd+Tab before macOS handles them. They need
-  Accessibility permission. Anything slow, like asking apps for their window list, runs off the tap's
+  permission in System Settings → Privacy & Security: on macOS 27.3 and later under System & App
+  Protection Override (with Override System Protections, not Choose Apps), on 27.0 to 27.2 under Device
+  Control and Data Access, before that under Accessibility. Anything slow, like asking apps for their window list, runs off the tap's
   thread, because macOS switches a tap off if it doesn't answer quickly.
 - Mouse Lock has its own event tap on a high-priority thread. While a locked app is in front it
   detaches the pointer from the mouse (`CGAssociateMouseAndMouseCursorPosition`), applies each

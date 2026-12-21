@@ -19,7 +19,7 @@ struct MouseLockView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Note(symbol: "pc", text: "Like the \"confine cursor to window\" option in many Windows games.")
-                        Note(symbol: "hand.raised", text: "Needs Accessibility permission. Works while Crossnest is running.")
+                        Note(symbol: "hand.raised", text: "Needs permission under \(InputPermission.settingsName). Works while Crossnest is running.")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Toggle("Use Mouse Lock", isOn: Binding(get: { live.isOn(.mouseLock) },
