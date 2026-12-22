@@ -52,7 +52,7 @@ swift run                      # quick dev run, no .app bundle
 scripts/bundle.sh [debug]      # build/Crossnest.app (release by default)
 scripts/install.sh             # build release and install to /Applications
 scripts/release-mac.sh [ver]   # tag first; build with the updater and publish to Drydock (not done in CI)
-scripts/make-icon.sh           # regenerate Resources/AppIcon.icns from scripts/make-icon.swift
+# Resources/AppIcon-1024.png is the icon master; AppIcon.icns and MenuIcon*.png are made from it
 ```
 
 `bundle.sh` signs with your Apple Development or Developer ID certificate if you have one, so

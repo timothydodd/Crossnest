@@ -120,7 +120,7 @@ struct CrossnestApp: App {
     }
 }
 
-/// Grey template icon normally; blue while Mouse Lock is holding the pointer.
+/// Template icon normally (the menu bar tints it); blue while Mouse Lock is holding the pointer.
 private struct MenuBarIcon: View {
     @ObservedObject var mouseLock: MouseLock
 
@@ -128,19 +128,18 @@ private struct MenuBarIcon: View {
         Image(nsImage: mouseLock.isLocking ? Self.lockedIcon : Self.normalIcon)
     }
 
-    private static let normalIcon: NSImage = {
-        let image = NSImage(systemSymbolName: "arrow.uturn.down.square", accessibilityDescription: "Crossnest")!
-        image.isTemplate = true
-        return image
-    }()
+    private static let normalIcon: NSImage = icon("MenuIcon", template: true, label: "Crossnest")
+    private static let lockedIcon: NSImage = icon("MenuIconLocked", template: false, label: "Crossnest: Mouse Lock active")
 
-    private static let lockedIcon: NSImage = {
-        let config = NSImage.SymbolConfiguration(paletteColors: [.systemBlue])
-        let image = NSImage(systemSymbolName: "arrow.uturn.down.square", accessibilityDescription: "Crossnest: Mouse Lock active")!
-            .withSymbolConfiguration(config)!
-        image.isTemplate = false  // keep the colour instead of the menu bar's grey
+    /// Loads Resources/<name>.png (+ @2x) from the app bundle, sized for the menu bar.
+    private static func icon(_ name: String, template: Bool, label: String) -> NSImage {
+        let image = Bundle.main.image(forResource: name)
+            ?? NSImage(systemSymbolName: "arrow.uturn.down.square", accessibilityDescription: label)!
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = template  // the locked icon keeps its blue
+        image.accessibilityDescription = label
         return image
-    }()
+    }
 }
 
 private struct MenuBarMenu: View {
